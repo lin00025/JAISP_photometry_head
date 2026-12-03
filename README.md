@@ -8,10 +8,7 @@ Outline stage: section files hold bullets only. Text is written as each part is 
   - red `\discuss{}`: an open question, numbered as in `Build_with_AI/photometry_head/foundation_photo_head_benchmark/TO_DISCUSS.md`;
   - teal `\figplan{}` / `\tabplan{}`: a planned figure or table.
 - `figures/`: figures are copied here (not linked). Write each one's source path in the commit message or in a comment next to `\includegraphics`.
-- `references.bib`: Paper I's 65 entries plus a Paper I entry (`JaispPaperI`). New ADS entries go below the Paper II marker.
-- `reference/`: not part of the paper.
-  - `paper1_main.tex` and `paper1_refs.bib`: the Paper I source (Hemmati et al., arXiv:2611.31204v1). Use them for conventions, wording and citation keys.
-  - `sample701.*`: the AAS sample article, for syntax.
+- `references.bib`: Paper I's 65 entries (from its arXiv source) plus a Paper I entry (`JaispPaperI`). New ADS entries go below the Paper II marker.
 
 ## Conventions from Paper I
 - `\jaisp{}` in small caps; *Euclid* in italics.
@@ -31,4 +28,13 @@ These files come from the official AAS repository: https://github.com/AASJournal
 | `orcid-ID.png` | 66b7982dca35f151c5836ba97dde7635d66e0c41126cffae5e808a226c8e1dbb |
 
 ## Compiling
-The server has no LaTeX, so compile on Overleaf with pdfLaTeX and `main.tex` as the main document.
+- **On ipacgpu2:** Tectonic is in the conda env `tex` (installed 2026-12-02). It fetches the TeX packages it needs and runs BibTeX itself:
+  ```bash
+  ~/miniforge3/envs/tex/bin/tectonic -X compile main.tex
+  ```
+  This writes `main.pdf`, which git ignores.
+- **On Overleaf:** use pdfLaTeX with `main.tex` as the main document.
+- **Expected warnings:**
+  - "requested `aastex701` but the class provides `aastex7`" comes from the AAS file itself; Paper I gets it too.
+  - The invalid-UTF-8 note in `lineno.sty` comes from the package.
+
