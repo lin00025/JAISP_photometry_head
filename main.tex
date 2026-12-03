@@ -1,0 +1,73 @@
+%% JAISP Paper II: the Photometry head. OUTLINE STAGE: no prose yet.
+%% Template: AASTeX v7.0.1 (AASJournals/AASTeX7, commit a22d749, 2025-08-27), journal ApJ; same class as Paper I.
+%% Paper I: Hemmati et al., arXiv:2611.31204 (source kept in reference/paper1_main.tex).
+%% Blue bullets = what a section has to establish; red [Discuss] = open item (number = TO_DISCUSS.md item);
+%% teal [Figure]/[Table] = planned float. Replace them with text as each part is agreed.
+\documentclass[linenumbers]{aastex701}
+%% Paper I is set [twocolumn]; switch to [twocolumn,linenumbers] to see that layout
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+
+\input{macros}
+\graphicspath{{./figures/}}
+
+\shorttitle{JAISP II: the Photometry head}
+\shortauthors{[authors]}
+\submitjournal{ApJ}
+\watermark{OUTLINE}
+
+\begin{document}
+
+\title{JAISP II: [working title --- the Photometry head: joint Rubin + Euclid photometry on a frozen foundation model]}
+
+%% AASTeX v7 requires \author, \affiliation and \email for every author.
+%% Paper I style: \author[ORCID]{Name} \ipac \email{...}
+\author{[authors: to agree]}
+\ipac
+\email{[email]}
+
+\begin{abstract}
+\begin{outline}
+  \item One sentence each: problem, what the Photometry head is, how it is trained (injections), how it is tested (injections with known flux, real sources vs MER), headline numbers vs Tractor (accuracy, calibration, speed).
+  \item Written last.
+\end{outline}
+\end{abstract}
+
+%% UAT keywords: to choose (https://astrothesaurus.org), e.g. photometry, galaxy photometry, neural networks, astronomy data analysis.
+%% Paper I: Astrometry (80) --- Sky surveys (1464) --- Neural networks (1933) --- Astronomy data analysis (1858).
+%% Paper II: replace Astrometry with the photometry terms (look up the numbers at astrothesaurus.org).
+\keywords{[UAT keywords]}
+
+\input{sections/01_introduction}
+\input{sections/02_data}
+\input{sections/03_head}
+\input{sections/04_injections}
+\input{sections/05_training}
+\input{sections/06_baselines}
+\input{sections/07_results}
+\input{sections/07b_transfer}
+\input{sections/07c_products}
+\input{sections/08_discussion}
+\input{sections/09_summary}
+
+\begin{acknowledgments}
+[To write. Paper I's text (data credits for DP1, Q1 and IRSA; statement on the use of Claude) is in reference/paper1_main.tex.]
+\end{acknowledgments}
+
+\begin{contribution}
+[To write.]
+\end{contribution}
+
+%% \facilities{[Euclid, Rubin: exact AAS facility keywords to look up]}
+%% Paper I software list (keys in references.bib), to adapt; add Tractor:
+%% \software{Astropy \citep{astropy2022}, NumPy \citep{numpy2020}, SciPy \citep{scipy2020}, Matplotlib \citep{matplotlib2007},
+%%   PyTorch \citep{pytorch}, SEP \citep{Bertin1996,SEP}, Tractor [citation to add]}
+
+\appendix
+\input{sections/A_appendix}
+
+\bibliography{references}
+\bibliographystyle{aasjournalv7}
+
+\end{document}

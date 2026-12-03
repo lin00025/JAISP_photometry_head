@@ -1,0 +1,9 @@
+\section{Data}\label{sec:data}
+\begin{outline}
+  \item Same data as Paper~I, cited and not repeated in detail: Rubin DP1 ECDFS coadds (tract 5063, $ugrizy$, $0.2\arcsecpx$) and \textit{Euclid} Q1 MER mosaics (VIS, NISP $Y$, $J$, $H$, $0.1\arcsecpx$); $512\times512$ Rubin tiles on a 256-pixel stride.
+  \item Patch split: train patches 4/5/14/15 (tiles within two tile widths of patches 24/25 dropped), validation patch 24, test patch 25 (Paper~I's held-out patch). The foundation saw all ECDFS patches without labels.
+  \item Flux units and zero points (DP1 nJy; MER zero points).
+  \item PSFs: the ePSF used throughout the benchmark, and the empirical PSF (v2); how much light the ePSF stamps miss. \discuss{4 --- empirical PSF branch}
+  \item Reference catalogue: \textit{Euclid} Q1 MER (a reference, not truth).
+\end{outline}
+\tabplan{evaluation samples and their relation to training (in the format of Paper~I Table~1): encoder exposure, head training, which figures use them}

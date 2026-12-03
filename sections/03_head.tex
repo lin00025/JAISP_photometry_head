@@ -1,0 +1,10 @@
+\section{The \head}\label{sec:head}
+\begin{outline}
+  \item Inputs: the frozen v11 foundation features (the $0.4\arcsecpx$ fused grid of Paper~I); source positions from the frozen detection head of Paper~I (CenterNet on the fused features). \discuss{does Paper~I's released model match the v11 checkpoint used here}
+  \item Output per source and band: an intrinsic (pre-PSF) light map, rendered with the PSF into the band's pixels; flux and its error.
+  \item Window around each source: standard and large window (rescaled for sources at the size cap).
+  \item What is trained and what is frozen; number of trainable parameters.
+  \item Losses: flux, morphology, profile, pull (error calibration); which apply below S/N 5.
+\end{outline}
+\figplan{architecture, matched to the style of Paper~I Figure~2 (existing draft: docs/head\_architecture.pdf in the benchmark folder)}
+\discuss{5 --- large window on or off}

@@ -1,0 +1,13 @@
+*.aux
+*.bbl
+*.blg
+*.log
+*.out
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+main.pdf
+
+# Paper I source: kept locally for reference, not redistributed (it is on arXiv: 2611.31204)
+reference/paper1_main.tex
+reference/paper1_refs.bib
