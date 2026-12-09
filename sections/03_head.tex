@@ -36,7 +36,7 @@ A softmax over the logits of each band gives the intrinsic light map $L_{ib}$ of
 
 \subsection{Rendering and flux estimation}\label{sec:head_fit}
 
-We render each light map onto the pixels of each band with that band's ePSF, $M_{ib}=L_{ib}*\mathrm{ePSF}_b$, on the $0.1\arcsecpx$ \textit{Euclid} grid and, through the local WCS, on the $0.2\arcsecpx$ Rubin grid. This is the same operator that renders the injections (Section~\ref{sec:training}), so a point source with the correct light map is reproduced exactly. The rendering is fixed, and the network predicts only the intrinsic morphology.
+We render each light map onto the pixels of each band with that band's ePSF, $M_{ib}=L_{ib}*\mathrm{ePSF}_b$, on the $0.1\arcsecpx$ \textit{Euclid} grid and, through the local WCS, on the $0.2\arcsecpx$ Rubin grid. This is the same operator that renders the injections (Section~\ref{sec:injections}), so a point source with the correct light map is reproduced exactly. The rendering is fixed, and the network predicts only the intrinsic morphology.
 
 The fluxes come from one weighted linear least-squares fit per band, solved jointly for all sources in the tile and a smooth sky surface on a bilinear grid with $25.6''$ spacing. With the rendered morphologies and the sky terms as the columns of the design matrix $A_b$, the inverse variances as the weights $W_b$, and the pixels of band $b$ as $\mathbf{d}_b$,
 \begin{equation}
@@ -51,7 +51,7 @@ Figure~\ref{fig:head_example} shows the result for the region of Figure~\ref{fig
 \begin{figure}[t]
 \centering
 \includegraphics[width=\columnwidth]{figures/fig_head_example.pdf}
-\caption{The \head\ on a $12.8''$ region of the validation patch, in four of the ten bands. \emph{Top:} the data, with the detected sources circled. \emph{Middle:} the model, the sum of the rendered morphologies of all sources scaled by their fitted fluxes, on the same stretch (the sky is not included). \emph{Bottom:} the residual in units of the pixel noise from the variance maps. In the resampled \textit{Euclid} mosaics, the pixel-to-pixel scatter is below the variance maps (0.67 in VIS and 0.25 in $H$), because neighboring pixels are correlated.}
+\caption{The \head\ on a $12.8''$ region of the validation patch, in four of the ten bands. \emph{Top:} the data, with the detected sources circled in yellow. \emph{Middle:} the model, the sum of the rendered morphologies of all sources scaled by their fitted fluxes, on the same stretch (the sky is not included). \emph{Bottom:} the residual in units of the pixel noise from the variance maps. In the resampled \textit{Euclid} mosaics, the pixel-to-pixel scatter is below the variance maps (0.67 in VIS and 0.25 in $H$), because neighboring pixels are correlated.}
 \label{fig:head_example}
 \end{figure}
 
@@ -61,4 +61,4 @@ The \head\ is trained with sources injected into the real images, whose true flu
 
 The profile term compares the fractions of light enclosed within radii from $0.2''$ to $6.4''$, without noise weighting, and so it controls how much light sits in the wings. Both terms apply only above an isolated S/N of 5. The pull term is a Gaussian likelihood of $(f_{ib}-F_{ib})/\sigma_{ib}$, robust beyond $3\sigma$, and it trains $\kappa_{ib}$ alone, with the flux held fixed.
 
-During training, the fit sees the light maps as fixed, so the flux error is monitored but does not reshape the morphology. In early tests with the flux error back-propagated through the fit, the light maps of large galaxies became too compact, and their fluxes too faint. With this choice, the morphologies are learned from the injected truth, and the fluxes always come from the pixels.
+During training, the fit treats the light maps as fixed, so the flux error is monitored but does not reshape them. The morphologies are therefore learned from the injected truth, and the fluxes always come from the pixels; we explain this choice in Section~\ref{sec:why_injection}.
