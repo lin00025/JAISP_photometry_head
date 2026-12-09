@@ -1,9 +1,27 @@
 \section{Data}\label{sec:data}
-\begin{outline}
-  \item Same data as Paper~I, cited and not repeated in detail: Rubin DP1 ECDFS coadds (tract 5063, $ugrizy$, $0.2\arcsecpx$) and \textit{Euclid} Q1 MER mosaics (VIS, NISP $Y$, $J$, $H$, $0.1\arcsecpx$); $512\times512$ Rubin tiles on a 256-pixel stride.
-  \item Patch split: train patches 4/5/14/15 (tiles within two tile widths of patches 24/25 dropped), validation patch 24, test patch 25 (Paper~I's held-out patch). The foundation saw all ECDFS patches without labels.
-  \item Flux units and zero points (DP1 nJy; MER zero points).
-  \item PSFs: the ePSF used throughout the benchmark, and the empirical PSF (v2); how much light the ePSF stamps miss. \discuss{4 --- empirical PSF branch}
-  \item Reference catalogue: \textit{Euclid} Q1 MER (a reference, not truth).
-\end{outline}
-\tabplan{evaluation samples and their relation to training (in the format of Paper~I Table~1): encoder exposure, head training, which figures use them}
+
+We use the same imaging as Paper~I: the Rubin DP1 \citep{Rubin_2026} coadds of ECDFS tract 5063 in $ugrizy$ at $0.2\arcsecpx$, and the \textit{Euclid} Q1 \citep{Aussel_2025} VIS and NISP $Y$, $J$, and $H$ mosaics produced by MER \citep{Romelli_2025} on a common $0.1\arcsecpx$ grid. The imaging is laid out on $512\times512$-pixel Rubin tiles on a 256-pixel stride. Rubin fluxes are in nJy, the MER mosaics are converted to $\mu$Jy with the MER zero points, and all magnitudes are in the AB system.
+
+Since adjacent tiles overlap by 50\%, we split the data by Rubin patch. Training uses patches 4, 5, 14, and 15, validation uses patch 24, and the test uses patch 25, which was also held out from head training in Paper~I. Training tiles within two tile widths of the validation and test patches are dropped, leaving 470 training, 132 validation, and 108 test tiles. All design and checkpoint choices are made on the validation patch (Table~\ref{tab:samples}).
+
+The \head\ reads the frozen Q1-trained \jaisp\ foundation of Paper~I, and takes its source positions from the fused CenterNet detection head of Paper~I at the working threshold of 0.30. The foundation was pretrained without labels on all ECDFS patches, including validation and test. The \textit{Euclid} Q1 MER catalog \citep{EuclidConsortium_2025b} and the DP1 cModel photometry serve only as references for real sources, and never enter the training labels, injection placement, or model selection.
+
+We adopt one PSF per band throughout this work, the effective PSF (ePSF) of the \jaisp\ PSF head, built from \textit{Gaia}-selected stars \citep{Gaia_2023}. The same ePSF renders the injections, enters the \head, and is used by the \tractor\ baseline, so that the comparison is free of differences between PSF models. It is spatially constant and truncated at $\pm0.98''$ for \textit{Euclid} and $\pm1.96''$ for Rubin, where it misses 4--11\% of a star's light.
+
+\begin{table*}[t]
+\centering
+\caption{Samples and their relation to head training. The foundation saw all of them during pretraining, without labels.}
+\label{tab:samples}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lll}
+\toprule
+Sample & Sky & Head training \\
+\midrule
+Training injections and donors & 470 tiles, patches 4, 5, 14, 15 & Trained on \\
+Validation injections & 132 tiles, patch 24 & Selection only \\
+Real sources vs.\ MER and DP1 & 30 tiles, patch 24 & Excluded \\
+Test injections & 108 tiles, patch 25 & Final measurements \\
+\bottomrule
+\end{tabular}
+\end{table*}

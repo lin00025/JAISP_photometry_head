@@ -1,0 +1,130 @@
+\section{Training}\label{sec:training}
+
+\subsection{Why supervise with injections}\label{sec:why_injection}
+
+A natural way to train the \head\ without labels is to minimize the residual between the rendered scene and the pixels, as in classical forward modeling. However, for a flexible network, a small residual does not imply a correct flux. In our earlier attempts, trained on real scenes with a pixel $\chi^2$ loss, the image loss kept falling while the fluxes drifted from the reference catalogs: their median fractional difference grew from 0.17 at the seventh epoch to 0.57 at the twentieth.
+
+The cause was a degeneracy between the light of a source and everything around it. A broad light map can absorb the halo of a nearby star, the wing of a neighbor, or a local error in the sky, and in every case the residual decreases. In those attempts, empty positions next to bright halos received 5--10\,$\mu$Jy in VIS, $z$, and $H$, and a smooth sky term added to the fit only traded light with the broad light maps.
+
+Unsupervised photometry succeeds because it restricts what a source may look like. \tractor\ fits parametric profiles with a few free parameters \citep{Lang_2016}, and scarlet requires each component to be non-negative, monotonic, and symmetric, with one spectrum per component \citep{Melchior_2018}. Such a model cannot absorb a halo or a neighbor, and the likelihood alone then fixes the flux. \citet{Sampson_2024} replaced these constraints with a neural prior learned from isolated galaxies, but kept the likelihood fit per scene.
+
+Learned deblenders and photometry models, in contrast, are usually trained with supervision on simulated scenes, in which the truth is known \citep{Burke_2019, Boucaud_2020, Arcelin_2021}. Their limitation is the difference between simulated and real images, since the noise, the PSF, and the neighbors of a simulation are simpler than the real ones. Injecting sources into the real images keeps the real noise, sky, and neighbors, and changes only what is needed to know the truth.
+
+We therefore supervise the \head\ with injected sources, whose true flux in every band is the sum of the pixels we add, together with positions of zero flux that test the bias from the sky and from halos. The supervision acts on the light maps rather than on the fluxes, for a reason we found in our first design, which back-propagated the flux error through the fit (Section~\ref{sec:head_loss}).
+
+In that design, the flux term made up ${\sim}99\%$ of the loss, and minimizing it favored compact light maps, with fluxes of lower variance but biased. Galaxies with $r_e>2''$ were drawn at 0.62 of their true half-light radius and lost a third of their VIS flux. With the true light maps in the same fit, the flux was recovered within 1\% at all sizes, so the error lay in the morphology, not in the fit.
+
+\subsection{Injected sources}\label{sec:injections}
+
+Each injection is rendered with the ePSF operator of the \head\ (Section~\ref{sec:head_fit}) and added to the real pixels of all ten bands. Its true flux in a band is the sum of the pixels added, so that the truth is exact whatever the profile. We add no photon noise, and in the sets brighter than VIS 19, we dim any injection with a pixel above half the brightest unsaturated peak of real sources in that band.
+
+We place the injections using SEP \citep{Barbary_2016} on the VIS pixels, without any external catalog. An isolated injection lies at least $3''$ from every detected source, a blended one $0.4''$--$1.5''$ from a real source, and a blank, which carries zero flux, at least $3''$ from every source. Injections are at least $4''$ apart, and every band must have valid pixels within $1''$ of their centers.
+
+The shapes come from four families: point sources (20\%), single S\'ersic profiles (35\%), a bulge and a disk (30\%), and a disk with one to five compact clumps (15\%), with S\'ersic indices of 0.5--4 and axis ratios of 0.3--1. The bulge-to-total ratio rises toward the red bands and the clump fraction toward the blue, so that the morphology changes with wavelength, as it does in real galaxies.
+
+The effective radius follows a size--magnitude relation with a median of $0.78''$ at VIS $=22$, a slope of $-0.1$\,dex per magnitude, and a scatter of 0.3\,dex, within $0.05''$--$2''$. We calibrated this relation against isolated real sources in 100 training tiles, measuring the half-light radii of both with SEP. The medians agree within 0.07\,dex from VIS 19 to 27 (Figure~\ref{fig:injection_stats}a).
+
+The ten magnitudes of each injection are drawn from a Gaussian mixture of 48 components with a full $10\times10$ covariance, fitted to 15,247 matched MER and Rubin DP1 sources on the training sky only, after smoothing each SED through the filter curves. The draws are conditioned on the VIS magnitude. The catalogs only shape this distribution: they never give a label to an object, and the \head\ never sees them.
+
+To keep the \head\ from learning this prior too well, 20\% of the injections perturb the empirical magnitudes by 0.05--0.3\,mag in each band, and 5\% take random colors within $\pm1.5$\,mag of a flat spectrum. On the validation and test sky, which the mixture never saw, the empirical colors reproduce the 5th, 50th, and 95th percentiles of the catalog within 0.1\,mag, except the red tail of $u-$VIS, and the color correlations within 0.02 (Figure~\ref{fig:injection_stats}b).
+
+\subsection{Injection sets}\label{sec:sets}
+
+The simple set places 12 isolated injections, 6 blended ones, and 6 blanks in each scene, with VIS from 19 to 27. A scene is a clean copy of a tile with its own injections, so that injections of different scenes never accumulate. Each training tile appears in 40 scenes, and each validation and test tile in 10, which gives 451,200 training injections (Tables~\ref{tab:injection_sets} and~\ref{tab:injection_counts}).
+
+Six further sets target the cases in which the simple set showed failures. Pairs of injections at separations of $0.15''$--$3''$ test deblending around the VIS and Rubin resolutions. Bright sources at VIS 17--21 include flatter galaxies, with axis ratios down to 0.1. High-contrast pairs place a source up to 8\,mag fainter within $0.5''$--$6''$ of a bright one, and further injections sit $1''$--$6''$ from real sources brighter than VIS 19.5, in the halos and spikes of stars.
+
+Large galaxies have $r_e=2''$--$8''$, rendered in stamps of up to $25''$ so that their profiles are not cut off. Finally, real galaxies extend the shapes beyond the analytic families. We take every galaxy with VIS S/N $\geq10$ and no detection within $2''$ in the training tiles, 3,785 in total, and remove its neighbors and the sky with the \head\ at step 10,000, so that the cut-out holds the galaxy's own light, including structure the \head\ cannot draw.
+
+Each real galaxy is dimmed by at least 1\,mag, to a VIS magnitude between 21 and 27, which also dims its own noise, and placed in another scene in one of eight orientations. Its truth is again the sum of the pixels added. The validation and test sets take their galaxies from their own patches, 1,239 and 1,149 of them, without rotation. Figure~\ref{fig:injection_gallery} shows one example of each kind of injection.
+
+\begin{table*}
+\centering
+\caption{Injection sets: what each set tests and what one scene holds.}
+\label{tab:injection_sets}
+\begin{tabular}{llll}
+\hline\hline
+Set & Purpose & VIS (mag) & Per scene \\
+\hline
+Simple & isolated and blended sources & 19--27 & 12 isolated, 6 blended, 6 blank \\
+Pairs & injected pairs, $0.15''$--$3''$ apart, $\Delta m\leq4$ & 19--27 & 8 pairs, 4 blank \\
+Bright & bright and flat sources & 17--21 & 10 isolated, 4 blended, 4 blank \\
+High contrast & pairs $0.5''$--$6''$ apart, $\Delta m=2$--8 & 17--27 & 6 pairs, 4 blank \\
+Near bright & $1''$--$6''$ from real sources brighter than VIS 19.5 & 20--26 & 10 blended, 4 blank \\
+Large & $r_e=2''$--$8''$ & 16.5--22 & 2 isolated, 2 blank \\
+Real galaxies & cleaned real galaxies, dimmed by $\geq1$\,mag & 21--27 & 8 isolated, 4 blended, 4 blank \\
+\hline
+\end{tabular}
+\end{table*}
+
+\begin{table*}
+\centering
+\caption{Numbers of scenes and injections, including blanks, in each split of the sets of Table~\ref{tab:injection_sets}.}
+\label{tab:injection_counts}
+\begin{tabular}{lrrrrrr}
+\hline\hline
+ & \multicolumn{2}{c}{Training} & \multicolumn{2}{c}{Validation} & \multicolumn{2}{c}{Test} \\
+Set & Scenes & Inj. & Scenes & Inj. & Scenes & Inj. \\
+\hline
+Simple        & 18,800 & 451,200 & 1,320 & 31,680 & 1,080 & 25,920 \\
+Pairs         & 4,700 & 94,000 & 792 & 15,840 & 648 & 12,960 \\
+Bright        & 4,700 & 84,600 & 264 & 4,752 & 216 & 3,888 \\
+High contrast & 4,700 & 75,200 & 264 & 4,224 & 216 & 3,456 \\
+Near bright   & 4,700 & 54,094 & 264 & 3,008 & 216 & 2,182 \\
+Large         & 4,700 & 16,849 & 396 & 1,406 & 324 & 1,163 \\
+Real galaxies & 3,760 & 60,160 & 396 & 6,336 & 324 & 5,184 \\
+\hline
+\end{tabular}
+\end{table*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_injection_stats.pdf}
+\caption{Statistics of the injections. (a) VIS half-light radius against magnitude, both measured with SEP, for isolated real sources and isolated injections in 100 training tiles: median and 16th--84th percentiles in 0.5\,mag bins. (b) Colors of the simple training set against the MER and Rubin DP1 catalog on the validation and test sky, which the color model never saw; contours enclose 68\% and 95\%. (c) VIS magnitudes and (d) effective radii of the seven training sets, excluding point sources; the peak at $2''$ is the upper limit of the size relation. (e) Separation and magnitude difference of the injected pairs. (f) Distance and magnitude of the real neighbor of the blended injections.}
+\label{fig:injection_stats}
+\end{figure*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_injection_gallery.pdf}
+\caption{One injection of each kind, from the validation sets. For each, from left to right: the VIS image before and after the injection, the injected light alone, on the same stretch, and the Rubin $r$ image after the injection. The label gives the injected VIS magnitude and the size of the cut-out.}
+\label{fig:injection_gallery}
+\end{figure*}
+
+\subsection{Curriculum and optimization}\label{sec:curriculum}
+
+We train with one scene per step, with all sources of the tile in the joint fit and gradients for the supervised sources and their neighbors within $2.5''$. During training only, injections that the detection head misses are added to the source list at their true positions, so that the \head\ still learns their morphology. We use AdamW \citep{Loshchilov_2019} with a weight decay of 0.01, gradient clipping at a norm of 1, and a cosine learning rate after a short warm-up.
+
+The training follows the stages of Table~\ref{tab:curriculum}. Stage 0 starts from the simple set alone: the first 2,000 steps supervise only isolated point and S\'ersic injections brighter than VIS 24, and from step 10,000 on, 30\% of the scenes come from the pair set. Each later stage adds one set and, where needed, one design change (Section~\ref{sec:head}), and restarts the learning rate. At least half of the scenes come from the simple set until stage 6, which is dominated by real galaxies.
+
+Every 1,000 steps, we compute a score on 60 scenes of the simple validation set: the median absolute flux error in units of the ideal error $\sigma_{\rm ref}$, plus the deviation of the pull spread from one, plus half the absolute median pull at the blank positions. We use the checkpoint at the end of stage 6, at step 60,000. The full training took 25\,hr on one NVIDIA L40S GPU, or 1.3\,s per scene.
+
+The training loss rises from stage to stage while the validation errors fall, and the two are not on the same scale (Figure~\ref{fig:training_curves}). They measure different things. The loss compares light maps, and it is averaged over a mix of scenes that gets harder with every stage, whereas each validation set is fixed and is scored on the fluxes. On these fixed sets, the error falls or stays flat for every kind of injection.
+
+In stage 0, the error on the simple set falls from 0.063\,mag at step 7,500 to 0.051 at step 15,000, and on the pair set from 0.18 to 0.15. The large set drops from 0.42 to 0.10\,mag once the large window is added in stage 3, and the bright set from 0.040 to 0.028\,mag in stage 1, when it enters the training. The other sets were first evaluated at the end of stage 0, before the \head\ had seen them.
+
+\begin{table*}
+\centering
+\caption{Training curriculum: share of the training scenes drawn from each injection set (Table~\ref{tab:injection_sets}), in per cent; rows sum to 100. Contr.: high contrast; Near: near bright; Real: real galaxies.}
+\label{tab:curriculum}
+\begin{tabular}{lrcrrrrrrrl}
+\hline\hline
+Stage & Steps & Peak LR & Simple & Pairs & Bright & Contr. & Near & Large & Real & Design change \\
+\hline
+0 & 0--15,000      & $3.0\times10^{-4}$ & 70--100 & 0--30 & --- & --- & --- & --- & --- & --- \\
+1 & 15,000--20,000 & $1.5\times10^{-4}$ & 50 & 25 & 25 & --- & --- & --- & --- & continuous light map \\
+2 & 20,000--25,000 & $1.5\times10^{-4}$ & 50 & 15 & 15 & 10 & 10 & --- & --- & per-band freedom \\
+3 & 25,000--30,000 & $1.5\times10^{-4}$ & 50 & 5 & 5 & 5 & 5 & 30 & --- & large window \\
+4 & 30,000--40,000 & $1.5\times10^{-4}$ & 50 & 5 & 10 & 5 & 5 & 5 & 20 & --- \\
+5 & 40,000--50,000 & $1.0\times10^{-4}$ & 50 & 8 & 12 & 6 & 6 & 8 & 10 & --- \\
+6 & 50,000--60,000 & $1.0\times10^{-4}$ & 10 & 10 & 10 & 5 & 5 & 10 & 50 & --- \\
+\hline
+\end{tabular}
+\end{table*}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig_training_curves.pdf}
+\caption{Training history. \emph{Top:} the morphology and pull terms of the training loss per scene, running median over 1,000 steps. Each stage draws more of its scenes from harder sets, so the loss rises at the stage boundaries. \emph{Middle:} median absolute magnitude error, $|\Delta m|$, of source-bands with $S/N\geq10$ on the fixed validation set of each kind of injection, at the end of each stage. Stage 0 trains only on the simple and pair sets, so only these two were evaluated within it, at steps 7,500 and 10,000; the other sets start at step 15,000, before the \head\ has seen them. \emph{Bottom:} validation score on 60 scenes of the simple set (Section~\ref{sec:curriculum}). Shaded bands mark the curriculum stages of Table~\ref{tab:curriculum}.}
+\label{fig:training_curves}
+\end{figure}

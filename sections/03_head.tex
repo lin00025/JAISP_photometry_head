@@ -1,10 +1,64 @@
 \section{The \head}\label{sec:head}
-\begin{outline}
-  \item Inputs: the frozen v11 foundation features (the $0.4\arcsecpx$ fused grid of Paper~I); source positions from the frozen detection head of Paper~I (CenterNet on the fused features). \discuss{does Paper~I's released model match the v11 checkpoint used here}
-  \item Output per source and band: an intrinsic (pre-PSF) light map, rendered with the PSF into the band's pixels; flux and its error.
-  \item Window around each source: standard and large window (rescaled for sources at the size cap).
-  \item What is trained and what is frozen; number of trainable parameters.
-  \item Losses: flux, morphology, profile, pull (error calibration); which apply below S/N 5.
-\end{outline}
-\figplan{architecture, matched to the style of Paper~I Figure~2 (existing draft: docs/head\_architecture.pdf in the benchmark folder)}
-\discuss{5 --- large window on or off}
+
+The \head\ does not regress fluxes directly. Instead, for each detected source it predicts the intrinsic light distribution in every band, that is, the light before the PSF, and leaves the flux to a linear fit of the rendered light to the pixels of each band (Figure~\ref{fig:head_overview}). In this way, the flux remains tied to the observed pixels and their noise, as in classical forced photometry, while the network replaces the parametric profiles that forced photometry usually assumes.
+
+As in Paper~I, the encoder is frozen and run once per tile over all ten bands, and the fused CenterNet detection head provides the source list. The \head\ adds 1.86M trainable parameters to the 9.1M of the foundation. Each tile is measured as one scene, in which all detected sources, ${\sim}270$ per tile, are fitted together, so that the light of overlapping sources is shared consistently between them.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_head_overview.pdf}
+\caption{Overview of the \head. \emph{Top:} the frozen \jaisp\ foundation of Paper~I. The ten bands, Rubin $ugrizy$ at $0.2\arcsecpx$ and \textit{Euclid} VIS, $Y$, $J$, and $H$ at $0.1\arcsecpx$, pass once per tile through the two-stream encoder, which returns the fused $0.4\arcsecpx$ bottleneck and the feature maps of each stream; the detection head of Paper~I provides the source positions. \emph{Bottom:} for each source, the \head\ cuts out the features and the S/N pixels, predicts an intrinsic light map per band, renders it with each band's ePSF, and fits all sources and the sky jointly in each band. During training, injected sources of known flux and morphology supervise the light maps and the error scale $\kappa$ (Section~\ref{sec:head_loss}). The thumbnails show a $12.8''$ region of the validation patch; the light maps and renderings are the head output for the brightest source in that region.}
+\label{fig:head_overview}
+\end{figure*}
+
+\subsection{Inputs}\label{sec:head_inputs}
+
+For each source, we cut the frozen feature maps around its position, sampling the Rubin and \textit{Euclid} streams each at its own WCS position. The cut-outs are a $12.8''$ box of the fused bottleneck at $0.4\arcsecpx$ ($256\times32^2$), and $6.4''$ boxes of the feature maps at $0.2\arcsecpx$ ($256\times32^2$) and $0.1\arcsecpx$ ($256\times64^2$), read through the encoder's own skip projections (Figure~\ref{fig:head_network}).
+
+The foundation was trained to reconstruct a withheld band from the other nine, and so its features describe the multi-band consensus rather than a band's own deviation from it. We therefore also give the head the S/N pixels of every band: the six Rubin bands at $0.2\arcsecpx$ ($6\times32^2$) and the four \textit{Euclid} bands at $0.1\arcsecpx$ ($4\times64^2$). A map of neighboring detections, the detection score, and the sub-pixel phase of the source position complete the inputs.
+
+\subsection{Network and shared morphology}\label{sec:head_network}
+
+The network first processes the bottleneck cut-out with two ConvNeXt blocks \citep{Liu_2022} at $0.4''$ (128 channels), and summarizes it as a 256-dimensional token. Two layers of attention \citep{Vaswani_2017} then exchange information between each source and its 16 nearest neighbors, using their relative positions. This is where deblending is learned, since each source sees where its neighbors are and how they look. The updated token modulates the trunk through feature-wise linear modulation \citep[FiLM;][]{Perez_2018}.
+
+Two decoders refine the morphology at higher resolution. At $0.2''$ (96 channels), the upsampled trunk is combined with the $0.2''$ features and the Rubin pixels; at $0.1''$ (48 channels), with the $0.1''$ features, the \textit{Euclid} pixels, and the neighbor map. The output is one morphology shared by all bands, given as logits on a coarse grid of $0.4''$ cells ($32\times32$, $12.8''$) and a fine grid of $0.1''$ cells ($64\times64$, $6.4''$), blended between $2.4''$ and $3.2''$.
+
+However, a galaxy does not look the same in every band: bulges are redder than disks, and star-forming clumps are bluer. A band branch, conditioned on the band through FiLM and reading that band's own S/N pixels, adds a smooth modulation $m_b$ to the shared logits, bounded by $|m_b|\leq3$. The token also predicts a size $r_s$ between $0.05''$ and $3''$, with per-band offsets within $\pm0.5$\,dex, which adds an envelope $-r/r_{s,b}$ to the logits.
+
+A softmax over the logits of each band gives the intrinsic light map $L_{ib}$ of source $i$ in band $b$, on a $128\times128$ lattice of $0.1''$ cells, which is non-negative and sums to one. The light map therefore carries only the morphology, and the flux comes entirely from the fit. Sources whose size reaches the $3''$ cap are measured again with a window 2 or 4 times larger. The token also predicts a position correction of up to $0.1''$.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_head_network.pdf}
+\caption{The \head\ at the tensor level, for one source; all $N$ sources of a tile are processed together. \emph{Left:} the per-source inputs, frozen features of Paper~I and S/N pixels, with their dimensions (channels $\times$ pixels). \emph{Middle:} the trainable network. The $0.4''$ trunk and the attention over the 16 nearest sources give a token $z'$, which predicts the size envelope, the position correction, and the error scale $\kappa_b$. The $0.2''$ and $0.1''$ decoders give the morphology shared by all bands, and the band branch adds a bounded modulation per band; a softmax gives the intrinsic light map $L_{ib}$. \emph{Right:} the fixed rendering with each band's ePSF and the joint linear fit per band (Equation~\ref{eq:fit}). The light maps and renderings are the head output for one validation source, with the central $4.8''$ shown.}
+\label{fig:head_network}
+\end{figure*}
+
+\subsection{Rendering and flux estimation}\label{sec:head_fit}
+
+We render each light map onto the pixels of each band with that band's ePSF, $M_{ib}=L_{ib}*\mathrm{ePSF}_b$, on the $0.1\arcsecpx$ \textit{Euclid} grid and, through the local WCS, on the $0.2\arcsecpx$ Rubin grid. This is the same operator that renders the injections (Section~\ref{sec:training}), so a point source with the correct light map is reproduced exactly. The rendering is fixed, and the network predicts only the intrinsic morphology.
+
+The fluxes come from one weighted linear least-squares fit per band, solved jointly for all sources in the tile and a smooth sky surface on a bilinear grid with $25.6''$ spacing. With the rendered morphologies and the sky terms as the columns of the design matrix $A_b$, the inverse variances as the weights $W_b$, and the pixels of band $b$ as $\mathbf{d}_b$,
+\begin{equation}
+\hat{\mathbf{f}}_b = G_b^{-1}A_b^{\top}W_b\,\mathbf{d}_b, \qquad G_b = A_b^{\top}W_bA_b .
+\label{eq:fit}
+\end{equation}
+
+The fluxes are signed, so that a faint source may have a negative flux, which we keep in the catalog. The flux uncertainty is $\sigma_{ib}=\kappa_{ib}\sqrt{(G_b^{-1})_{ii}}$, where the square root is the error from the pixel variance alone. The learned scale $\kappa_{ib}$, between 1/3 and 3, accounts for what the variance maps do not describe, such as the correlated noise of the resampled mosaics.
+
+Figure~\ref{fig:head_example} shows the result for the region of Figure~\ref{fig:head_overview}. The sum of the rendered morphologies, scaled by the fitted fluxes, reproduces the sources from the $u$ band, where most are barely detected, to VIS, where they are resolved, and leaves no rings or dipoles at their positions. One source in the $u$ band has a flux of $-1.4\sigma$, which we keep. What remains in the residuals is mostly faint sources that the detection head did not select.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig_head_example.pdf}
+\caption{The \head\ on a $12.8''$ region of the validation patch, in four of the ten bands. \emph{Top:} the data, with the detected sources circled. \emph{Middle:} the model, the sum of the rendered morphologies of all sources scaled by their fitted fluxes, on the same stretch (the sky is not included). \emph{Bottom:} the residual in units of the pixel noise from the variance maps. In the resampled \textit{Euclid} mosaics, the pixel-to-pixel scatter is below the variance maps (0.67 in VIS and 0.25 in $H$), because neighboring pixels are correlated.}
+\label{fig:head_example}
+\end{figure}
+
+\subsection{Training objective}\label{sec:head_loss}
+
+The \head\ is trained with sources injected into the real images, whose true flux $F_{ib}$ and true rendered morphology $T_{ib}$ are known (Section~\ref{sec:training}). The loss is the sum of a morphology term, a profile term with weight 10, and a pull term with weight 0.1, averaged over the supervised sources and bands. The morphology term is the noise-weighted pixel difference between $F_{ib}M_{ib}$ and $F_{ib}T_{ib}$, normalized by the source's $(\mathrm{S/N})^2+25$.
+
+The profile term compares the fractions of light enclosed within radii from $0.2''$ to $6.4''$, without noise weighting, and so it controls how much light sits in the wings. Both terms apply only above an isolated S/N of 5. The pull term is a Gaussian likelihood of $(f_{ib}-F_{ib})/\sigma_{ib}$, robust beyond $3\sigma$, and it trains $\kappa_{ib}$ alone, with the flux held fixed.
+
+During training, the fit sees the light maps as fixed, so the flux error is monitored but does not reshape the morphology. In early tests with the flux error back-propagated through the fit, the light maps of large galaxies became too compact, and their fluxes too faint. With this choice, the morphologies are learned from the injected truth, and the fluxes always come from the pixels.

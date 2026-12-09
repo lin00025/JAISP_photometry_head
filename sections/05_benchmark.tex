@@ -1,0 +1,25 @@
+\section{Baseline and evaluation}\label{sec:baselines}
+
+\subsection{\sep\ and \tractor}\label{sec:baseline_tractor}
+
+We compare the \head\ with a classical pipeline that treats each band on its own: detection with \sep\ \citep{Barbary_2016} and model fitting with \tractor\ \citep{Lang_2016}. It stands for what a band-by-band fit can do without a learned prior. It uses the same ePSF as the \head\ and the injections, so that the differences we find come from the method and not from the PSF.
+
+In each band, \sep\ estimates the background on a $6.4''$ mesh and detects sources at $1.5\sigma$ with a minimum area of 5 pixels. An injection is matched to the nearest detection of that band within $\max(0.3'', {\rm FWHM})$, and is otherwise counted as not detected in that band. \sep\ also gives circular-aperture fluxes in $r=1''$ and Kron fluxes, which we keep as references.
+
+For each matched injection, \tractor\ fits a box of half-size $4''$, or the stamp radius if larger, with all \sep\ sources of that band inside it, free positions, and a free constant sky. Every source starts as a point source, and those within $2.5''$ of the injection then try exponential and de Vaucouleurs profiles, kept if $\chi^2$ improves by more than 9. The flux error is the flux-only variance at the final shapes.
+
+A \tractor\ fit that fails is recorded with an empty flux and counted as a failure; this happens in 1.1\% of the fits of the simple test set. The \head\ instead measures every source at the positions of the detection head of Paper~I, one list for all ten bands, and an injection is matched one-to-one within $0.3''$. Blanks have no detection, so the \head\ fits them at their true positions, and for \tractor\ we keep the forced $1''$ aperture as a reference.
+
+\subsection{Evaluation}\label{sec:evaluation}
+
+All results come from the test splits, which we use once, after choosing the checkpoint on the validation sets alone. We compare the two methods on the simple, pair, and real-galaxy sets. For the bright, high-contrast, near-bright, and large sets, which target the failures of the \head\ during development, we report the \head\ alone. We then measure real sources without injections, in the tiles of the test patch.
+
+For each injection and band, the magnitude error is $\Delta m = m_{\rm meas}-m_{\rm true}$, with $m_{\rm true}$ from the sum of the injected pixels. We show the median and the 16th--84th percentiles of $\Delta m$ in bins of 0.5\,mag of the true magnitude, drawing only bins with at least 20 sources. Non-positive fluxes are kept in the tables and in the percentiles, drawn at the edge of the panels.
+
+The error calibration is the pull, $(f-F)/\sigma$, whose robust spread should be one, and the flux at the blank positions, whose median should be zero. Completeness is the fraction of injections matched to a detection, reported apart from the flux errors. Since a missed source has no flux, we compare the fluxes both end to end and on the common sample of injections detected by both methods.
+
+For real sources, we use MER as the reference in the \Euclid\ bands, with S\'ersic fluxes in VIS and template fits in the NISP bands, and the Rubin DP1 cModel fluxes in the Rubin bands. These are references and not truth: their own errors widen both methods equally. We match each method to the reference by mutual nearest neighbor within $0.3''$, and compare both on the sources that both detect.
+
+To keep the faint bins free of sources that the reference measured too bright, the horizontal axis is the MER VIS magnitude in every band. We exclude source-bands with an unusable pixel within $0.5''$, such as saturated cores and masks, those flagged by the reference, and those within $5''$ of a tile edge. The quoted error of the reference, shown as a band, gives the spread expected from the reference alone.
+
+The speed is the wall-clock time per source and band. For the \head, it includes the foundation encoder and the detection head and is measured on one NVIDIA L40S GPU. For \tractor, it includes the \sep\ detection and is measured on one core of an Intel Xeon 6520P CPU, on which the median fit of the simple test set takes 0.20\,s.
